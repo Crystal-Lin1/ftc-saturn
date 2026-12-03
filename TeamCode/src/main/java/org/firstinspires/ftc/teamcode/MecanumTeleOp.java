@@ -8,6 +8,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DistanceSensor;
+import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.NormalizedColorSensor;
 import com.qualcomm.robotcore.hardware.NormalizedRGBA;
 import com.qualcomm.robotcore.hardware.SwitchableLight;
@@ -15,15 +16,19 @@ import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 
+import java.io.FileWriter;
+import java.util.ArrayList;
+import java.util.List;
+
 @Config
 @TeleOp(name = "MecanumTeleOp")
 public class MecanumTeleOp extends LinearOpMode {
 
     // ---- Verify these against Configure Robot ----
-    private static final String FL = "Fl";
-    private static final String FR = "Fr";
-    private static final String BL = "Bl";
-    private static final String BR = "Br";
+    static final String FL = "Fl";
+    static final String FR = "Fr";
+    static final String BL = "Bl";
+    static final String BR = "Br";
     private static final String INTAKE = "intake";
     private static final String FLYWHEEL = "flywheel";
     private static final String COLOR = "color_sensor";
@@ -45,9 +50,6 @@ public class MecanumTeleOp extends LinearOpMode {
     public static double BLUE_START_X = 0.0, BLUE_START_Y = 0.0, BLUE_START_HEADING_DEG = 0.0;
     public static double RED_START_X = 0.0, RED_START_Y = 0.0, RED_START_HEADING_DEG = 0.0;
 
-    // Set false once an autonomous leaves a valid pose in the Pinpoint, so TeleOp keeps it.
-    public static boolean RESET_POSE_ON_INIT = true;
-
     // TODO: measure on the robot (mm). X pod offset: how far LEFT (+) of the tracking point the
     // forward pod is. Y pod offset: how far FORWARD (+) of the tracking point the strafe pod is.
     public static double X_POD_OFFSET_MM = -84.0;
@@ -66,6 +68,16 @@ public class MecanumTeleOp extends LinearOpMode {
     public static double AIM_MAX_TURN = 0.8;
     public static double AIM_TOLERANCE_DEG = 1.5;
 
+    // ===== AUTO FLYWHEEL RPM =====
+    // TODO: fill in from testing. Each row is {distance to hive in inches, RPM that scored}.
+    // Record rows with gamepad2 Y after a shot scores (they are saved to SHOT_LOG_PATH and shown
+    // in telemetry), then copy them here so they survive a restart. Needs 2+ different distances.
+    public static final double[][] SHOT_DATA = {
+    };
+    public static final String SHOT_LOG_PATH = "/sdcard/FIRST/hive_shots.csv";
+    // Flywheel counts as "at speed" within this many RPM of the target.
+    public static double RPM_READY_TOLERANCE = 50.0;
+
     private DcMotor frontLeft, frontRight, backLeft, backRight, intake;
     private DcMotorEx flywheel;
     private NormalizedColorSensor sensor;
@@ -75,6 +87,11 @@ public class MecanumTeleOp extends LinearOpMode {
 
     private double targetRPM = 3000.0;
     private boolean flywheelOn = false;
+
+    private boolean autoRPM = false;
+    private double rpmTrim = 0.0;
+    private final List<double[]> sessionShots = new ArrayList<>();
+    private FlywheelRegression rpmModel = new FlywheelRegression(SHOT_DATA);
 
     @Override
     public void runOpMode() {
@@ -105,34 +122,40 @@ public class MecanumTeleOp extends LinearOpMode {
         }
 
         // Pinpoint odometry computer + two pods
-        pinpoint = hardwareMap.get(GoBildaPinpointDriver.class, PINPOINT);
-        pinpoint.setOffsets(X_POD_OFFSET_MM, Y_POD_OFFSET_MM, DistanceUnit.MM);
-        // Change to goBILDA_SWINGARM_POD if those are the pods on the robot.
-        pinpoint.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
-        pinpoint.setEncoderDirections(
-                X_POD_REVERSED ? GoBildaPinpointDriver.EncoderDirection.REVERSED
-                        : GoBildaPinpointDriver.EncoderDirection.FORWARD,
-                Y_POD_REVERSED ? GoBildaPinpointDriver.EncoderDirection.REVERSED
-                        : GoBildaPinpointDriver.EncoderDirection.FORWARD);
-        if (RESET_POSE_ON_INIT) {
+        pinpoint = initPinpoint(hardwareMap);
+        // Keep the pose an autonomous left behind; otherwise start from the start pose.
+        boolean keepPose = RobotState.poseValid;
+        blueAlliance = RobotState.blueAlliance;
+        if (!keepPose) {
             // Robot must be still: this recalibrates the IMU (~0.25 s).
             pinpoint.resetPosAndIMU();
             sleep(400);
         }
 
-        boolean lastUp = false, lastDown = false;
+        boolean lastUp = false, lastDown = false, lastX2 = false, lastY2 = false;
+        boolean lastInitY = false;
         HiveAim aim = new HiveAim();
 
         // Alliance select while waiting for start
         while (opModeInInit()) {
             if (gamepad1.x) blueAlliance = true;
             if (gamepad1.b) blueAlliance = false;
+            // Y discards the pose from auto and re-zeros at the start pose (robot must be still).
+            if (gamepad1.y && !lastInitY) {
+                keepPose = false;
+                pinpoint.resetPosAndIMU();
+            }
+            lastInitY = gamepad1.y;
             telemetry.addLine("Ready - gamepad1 X = BLUE, B = RED");
             telemetry.addData("Alliance", blueAlliance ? "BLUE" : "RED");
+            telemetry.addData("Pose", keepPose ? "kept from auto (Y = reset to start pose)"
+                    : "will start at the start pose");
             telemetry.update();
         }
         if (isStopRequested()) return;
-        if (RESET_POSE_ON_INIT) setStartPose();
+        RobotState.blueAlliance = blueAlliance;
+        if (!keepPose) setStartPose();
+        RobotState.poseValid = true;
 
         while (opModeIsActive()) {
             // ===== DRIVE (gamepad1 sticks) =====
@@ -181,10 +204,27 @@ public class MecanumTeleOp extends LinearOpMode {
             backRight.setPower(br);
 
             // ===== FLYWHEEL (gamepad2) =====
-            if (gamepad2.dpad_up && !lastUp) targetRPM += 100.0;
-            if (gamepad2.dpad_down && !lastDown) targetRPM = Math.max(0.0, targetRPM - 100.0);
+            double hiveDistance = Math.hypot(hiveX - x, hiveY - y);
+
+            // X toggles auto RPM (from the distance regression) once there is enough shot data.
+            if (gamepad2.x && !lastX2) autoRPM = !autoRPM && rpmModel.isValid();
+            lastX2 = gamepad2.x;
+
+            // D-pad: in manual it sets the RPM, in auto it trims the regression's answer.
+            double step = (gamepad2.dpad_up && !lastUp ? 100.0 : 0.0)
+                    - (gamepad2.dpad_down && !lastDown ? 100.0 : 0.0);
             lastUp = gamepad2.dpad_up;
             lastDown = gamepad2.dpad_down;
+            if (autoRPM) {
+                rpmTrim += step;
+                targetRPM = Math.max(0.0, rpmModel.rpmFor(hiveDistance) + rpmTrim);
+            } else {
+                targetRPM = Math.max(0.0, targetRPM + step);
+            }
+
+            // Y records "this RPM scored from this distance" for the regression.
+            if (gamepad2.y && !lastY2) recordShot(hiveDistance, targetRPM);
+            lastY2 = gamepad2.y;
 
             if (gamepad2.a) flywheelOn = true;
             if (gamepad2.b) flywheelOn = false;
@@ -212,18 +252,31 @@ public class MecanumTeleOp extends LinearOpMode {
             boolean ballDetected = detected.equals("Blue Nectar")
                     || detected.equals("Red Nectar")
                     || detected.equals("Yellow Pollen");
-            intake.setPower(ballDetected ? 0.8 : 0);
+            // gamepad2 triggers override the automatic intake: right = feed in, left = spit out.
+            double intakePower = ballDetected ? 0.8 : 0;
+            if (gamepad2.right_trigger > 0.1) intakePower = 0.8 * gamepad2.right_trigger;
+            if (gamepad2.left_trigger > 0.1) intakePower = -0.8 * gamepad2.left_trigger;
+            intake.setPower(intakePower);
+
+            boolean atSpeed = flywheelOn && Math.abs(currentRPM - targetRPM) <= RPM_READY_TOLERANCE;
 
             telemetry.addData("Alliance", blueAlliance ? "BLUE" : "RED");
             telemetry.addData("Pose (in, deg)", "%.1f, %.1f, %.1f", x, y, Math.toDegrees(heading));
             telemetry.addData("Auto-aim", aiming ? (onTarget ? "LOCKED" : "TURNING") : "off");
             telemetry.addData("Aim error (deg)", "%.1f", Math.toDegrees(aimError));
-            telemetry.addData("Hive distance (in)", "%.1f", Math.hypot(hiveX - x, hiveY - y));
+            telemetry.addData("Hive distance (in)", "%.1f", hiveDistance);
+            telemetry.addData("READY TO SHOOT", (atSpeed && onTarget) ? "YES" : "no");
             telemetry.addData("Detected", detected);
-            telemetry.addData("Intake", ballDetected ? "RUNNING" : "STOPPED");
+            telemetry.addData("Intake", "%.2f", intakePower);
             telemetry.addData("Dist (cm)", "%.1f", dist);
             telemetry.addData("Flywheel", flywheelOn ? "ON" : "OFF");
             telemetry.addData("Target / Current RPM", "%.0f / %.0f", targetRPM, currentRPM);
+            telemetry.addData("RPM mode", autoRPM ? String.format("AUTO (trim %+.0f)", rpmTrim)
+                    : "MANUAL");
+            telemetry.addData("RPM model", rpmModel.describe());
+            for (double[] shot : sessionShots) {
+                telemetry.addData("Recorded", "{%.1f, %.0f},", shot[0], shot[1]);
+            }
             telemetry.update();
         }
 
@@ -232,13 +285,43 @@ public class MecanumTeleOp extends LinearOpMode {
     }
 
 
+    /** Configures the Pinpoint from the constants above. Shared with the autonomous. */
+    static GoBildaPinpointDriver initPinpoint(HardwareMap hardwareMap) {
+        GoBildaPinpointDriver pp = hardwareMap.get(GoBildaPinpointDriver.class, PINPOINT);
+        pp.setOffsets(X_POD_OFFSET_MM, Y_POD_OFFSET_MM, DistanceUnit.MM);
+        // Change to goBILDA_SWINGARM_POD if those are the pods on the robot.
+        pp.setEncoderResolution(GoBildaPinpointDriver.GoBildaOdometryPods.goBILDA_4_BAR_POD);
+        pp.setEncoderDirections(
+                X_POD_REVERSED ? GoBildaPinpointDriver.EncoderDirection.REVERSED
+                        : GoBildaPinpointDriver.EncoderDirection.FORWARD,
+                Y_POD_REVERSED ? GoBildaPinpointDriver.EncoderDirection.REVERSED
+                        : GoBildaPinpointDriver.EncoderDirection.FORWARD);
+        return pp;
+    }
+
+    static Pose2D startPose(boolean blue) {
+        return blue
+                ? new Pose2D(DistanceUnit.INCH, BLUE_START_X, BLUE_START_Y,
+                        AngleUnit.DEGREES, BLUE_START_HEADING_DEG)
+                : new Pose2D(DistanceUnit.INCH, RED_START_X, RED_START_Y,
+                        AngleUnit.DEGREES, RED_START_HEADING_DEG);
+    }
+
     private void setStartPose() {
-        if (blueAlliance) {
-            pinpoint.setPosition(new Pose2D(DistanceUnit.INCH, BLUE_START_X, BLUE_START_Y,
-                    AngleUnit.DEGREES, BLUE_START_HEADING_DEG));
-        } else {
-            pinpoint.setPosition(new Pose2D(DistanceUnit.INCH, RED_START_X, RED_START_Y,
-                    AngleUnit.DEGREES, RED_START_HEADING_DEG));
+        pinpoint.setPosition(startPose(blueAlliance));
+    }
+
+    /** Adds a scored shot to the regression and appends it to the log file on the Control Hub. */
+    private void recordShot(double distanceIn, double rpm) {
+        sessionShots.add(new double[]{distanceIn, rpm});
+        double[][] all = new double[SHOT_DATA.length + sessionShots.size()][];
+        System.arraycopy(SHOT_DATA, 0, all, 0, SHOT_DATA.length);
+        for (int i = 0; i < sessionShots.size(); i++) all[SHOT_DATA.length + i] = sessionShots.get(i);
+        rpmModel = new FlywheelRegression(all);
+        try (FileWriter w = new FileWriter(SHOT_LOG_PATH, true)) {
+            w.write(String.format("%.1f,%.0f%n", distanceIn, rpm));
+        } catch (Exception e) {
+            // Logging is best-effort; the shot is still shown in telemetry.
         }
     }
 
