@@ -121,9 +121,7 @@ public class MecanumTeleOp extends LinearOpMode {
         }
 
         boolean lastUp = false, lastDown = false;
-        boolean lastAiming = false;
-        double lastError = 0.0;
-        long lastAimNanos = 0L;
+        HiveAim aim = new HiveAim();
 
         // Alliance select while waiting for start
         while (opModeInInit()) {
@@ -154,31 +152,19 @@ public class MecanumTeleOp extends LinearOpMode {
 
             double hiveX = blueAlliance ? BLUE_HIVE_X : RED_HIVE_X;
             double hiveY = blueAlliance ? BLUE_HIVE_Y : RED_HIVE_Y;
-            double targetHeading = Math.atan2(hiveY - y, hiveX - x)
-                    - Math.toRadians(SHOOTER_OFFSET_DEG);
-            double aimError = AngleUnit.normalizeRadians(targetHeading - heading);
-            boolean onTarget = Math.abs(aimError) <= Math.toRadians(AIM_TOLERANCE_DEG);
+            double targetHeading = HiveAim.targetHeading(x, y, hiveX, hiveY,
+                    Math.toRadians(SHOOTER_OFFSET_DEG));
+            double aimError = HiveAim.headingError(targetHeading, heading);
+            double tolerance = Math.toRadians(AIM_TOLERANCE_DEG);
+            boolean onTarget = Math.abs(aimError) <= tolerance;
 
             boolean aiming = gamepad1.left_bumper;
             if (aiming) {
-                long now = System.nanoTime();
-                double dErr = 0.0;
-                if (lastAiming) {
-                    double dt = (now - lastAimNanos) / 1e9;
-                    if (dt > 1e-4) dErr = AngleUnit.normalizeRadians(aimError - lastError) / dt;
-                }
-                lastError = aimError;
-                lastAimNanos = now;
-
-                // Positive "turn" spins the robot clockwise; heading is counter-clockwise positive.
-                double out = 0.0;
-                if (!onTarget) {
-                    out = AIM_KP * aimError + AIM_KD * dErr + Math.signum(aimError) * AIM_KS;
-                    out = Math.max(-AIM_MAX_TURN, Math.min(AIM_MAX_TURN, out));
-                }
-                turn = -out;
+                turn = aim.update(aimError, System.nanoTime(),
+                        AIM_KP, AIM_KD, AIM_KS, AIM_MAX_TURN, tolerance);
+            } else {
+                aim.reset();
             }
-            lastAiming = aiming;
 
             double fl = drive + strafe + turn;
             double fr = drive - strafe - turn;
