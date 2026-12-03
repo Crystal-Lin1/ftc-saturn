@@ -8,8 +8,12 @@ import com.pedropathing.tuning.autotune.Tuner;
 
 import org.firstinspires.ftc.teamcode.pedro.procedures.ForesightTuner;
 import org.firstinspires.ftc.teamcode.pedro.procedures.MecanumTuner;
+<<<<<<< Updated upstream
 import org.firstinspires.ftc.teamcode.pedro.procedures.PinpointTuner;
 import org.firstinspires.ftc.teamcode.pedro.procedures.Tests;
+=======
+import org.firstinspires.ftc.teamcode.pedro.procedures.TwoWheelTuner;
+>>>>>>> Stashed changes
 
 public class Tuning {
     // Tuners go here. Run them in this order: Mecanum, Pinpoint, Foresight, then Tests.
@@ -17,6 +21,7 @@ public class Tuning {
     public static Procedure mecanumTuner() {
         return new MecanumTuner();
     }
+<<<<<<< Updated upstream
 
     @Tuner
     public static Procedure pinpointTuner() {
@@ -38,5 +43,10 @@ public class Tuning {
                 h -> new Mecanum(h, Constants.drivetrainConfig),
                 h -> new PinpointLocalizer(h, Constants.localizerConfig),
                 null);
+=======
+    @Tuner
+    public static Procedure twoWheelTuner() {
+        return new TwoWheelTuner();
+>>>>>>> Stashed changes
     }
 }
