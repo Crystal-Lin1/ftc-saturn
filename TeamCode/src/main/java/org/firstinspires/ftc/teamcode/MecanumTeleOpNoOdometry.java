@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode;
 import android.graphics.Color;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
+import com.qualcomm.robotcore.hardware.CRServo;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DistanceSensor;
@@ -31,6 +32,7 @@ public class MecanumTeleOpNoOdometry extends LinearOpMode {
         DcMotor backLeft = hardwareMap.get(DcMotor.class, BL);
         DcMotor backRight = hardwareMap.get(DcMotor.class, BR);
         DcMotor intake = hardwareMap.get(DcMotor.class, INTAKE);
+        CRServo transferServo = hardwareMap.get(CRServo.class, "transfer_servo");
         DcMotorEx flywheel = hardwareMap.get(DcMotorEx.class, FLYWHEEL);
         NormalizedColorSensor sensor = hardwareMap.get(NormalizedColorSensor.class, COLOR);
 
@@ -53,7 +55,7 @@ public class MecanumTeleOpNoOdometry extends LinearOpMode {
         boolean lastDpadDown = false;
 
         telemetry.addLine("Ready. No odometry or Pinpoint required.");
-        telemetry.addLine("Gamepad 1: sticks = drive; A/B = shooter; D-pad = RPM; triggers = intake");
+        telemetry.addLine("Gamepad 1: sticks = drive; A/B = shooter; D-pad = RPM; triggers = intake + transfer servo");
         telemetry.update();
         waitForStart();
 
@@ -105,6 +107,7 @@ public class MecanumTeleOpNoOdometry extends LinearOpMode {
             if (gamepad1.left_trigger > 0.1) intakePower = gamepad1.left_trigger;
             if (gamepad1.x) intakePower = 1.0;
             intake.setPower(intakePower);
+            transferServo.setPower(intakePower);
 
             boolean atSpeed = flywheelOn && targetRPM > 0.0
                     && Math.abs(currentRPM - targetRPM) <= RPM_READY_TOLERANCE;
@@ -115,7 +118,7 @@ public class MecanumTeleOpNoOdometry extends LinearOpMode {
             telemetry.addData("Target / Current RPM", "%.0f / %.0f", targetRPM, currentRPM);
             telemetry.addData("Shooter ready", atSpeed ? "YES" : "no");
             telemetry.addLine("Gamepad 1: A = shooter on, B = off, D-pad = RPM +/- 100");
-            telemetry.addLine("Gamepad 1: X = shoot/feed; right trigger = intake backward, left = forward");
+            telemetry.addLine("Gamepad 1: X = shoot/feed; right trigger = intake + transfer servo backward, left = forward");
             telemetry.update();
         }
 
@@ -124,6 +127,7 @@ public class MecanumTeleOpNoOdometry extends LinearOpMode {
         backLeft.setPower(0.0);
         backRight.setPower(0.0);
         intake.setPower(0.0);
+        transferServo.setPower(0.0);
         flywheel.setPower(0.0);
     }
 
