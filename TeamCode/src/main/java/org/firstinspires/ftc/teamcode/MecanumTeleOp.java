@@ -253,9 +253,9 @@ public class MecanumTeleOp extends LinearOpMode {
                     || detected.equals("Red Nectar")
                     || detected.equals("Yellow Pollen");
             // gamepad2 triggers override the automatic intake: right = feed in, left = spit out.
-            double intakePower = ballDetected ? 0.8 : 0;
-            if (gamepad2.right_trigger > 0.1) intakePower = 0.8 * gamepad2.right_trigger;
-            if (gamepad2.left_trigger > 0.1) intakePower = -0.8 * gamepad2.left_trigger;
+            double intakePower = ballDetected ? 1.0 : 0;
+            if (gamepad2.right_trigger > 0.1) intakePower = gamepad2.right_trigger;
+            if (gamepad2.left_trigger > 0.1) intakePower = -gamepad2.left_trigger;
             intake.setPower(intakePower);
 
             boolean atSpeed = flywheelOn && Math.abs(currentRPM - targetRPM) <= RPM_READY_TOLERANCE;
