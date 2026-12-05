@@ -1,202 +1,53 @@
 package org.firstinspires.ftc.teamcode;
 
 import com.acmerobotics.dashboard.config.Config;
-import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.hardware.DcMotor;
-import com.qualcomm.robotcore.hardware.DcMotorEx;
-import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.ElapsedTime;
-import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
-import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 
 @Config
-@Autonomous(name = "Red Hive Shot Auto", preselectTeleOp = "MecanumTeleOp")
+@Autonomous(name = "Red Forward Auto", preselectTeleOp = "MecanumTeleOp")
 public class RedMecanumAutoBad extends LinearOpMode {
 
-    public static double START_X_IN = 47.1341;
-    public static double START_Y_IN = 8.9263;
-    public static double START_HEADING_DEG = 90.0;
-    public static double TARGET_X_IN = 5.619;
-    public static double TARGET_Y_IN = 98.0896;
-    public static double TARGET_HEADING_DEG = -65.033;
-
-    public static double MAX_DRIVE_POWER = 0.4;
-    public static double MIN_DRIVE_POWER = 0.12;
-    public static double DRIVE_KP = 0.025;
-    public static double POSITION_TOLERANCE_IN = 1.0;
-    public static double HEADING_KP = 0.8;
-    public static double MAX_TURN_POWER = 0.3;
-    public static double HEADING_TOLERANCE_DEG = 2.0;
-    public static double PATH_TIMEOUT_S = 10.0;
-
-    public static double SHOOTER_RPM = 2000.0;
-    public static double RPM_READY_TOLERANCE = 50.0;
-    public static double SPINUP_TIMEOUT_S = 4.0;
-    public static double GATE_CLOSED_POSITION = 0.0;
-    public static double GATE_OPEN_POSITION = 0.5;
-
-    private static final String FLYWHEEL = "flywheel";
-    private static final String GATE = "gate";
-    private static final double TICKS_PER_REV = 28.0;
+    public static double DRIVE_POWER = 0.25;
+    public static double DRIVE_DURATION_S = 1.5;
 
     @Override
-    public void runOpMode() {
-        DcMotor frontLeft = hardwareMap.get(DcMotor.class, MecanumTeleOp.FL);
-        DcMotor frontRight = hardwareMap.get(DcMotor.class, MecanumTeleOp.FR);
-        DcMotor backLeft = hardwareMap.get(DcMotor.class, MecanumTeleOp.BL);
-        DcMotor backRight = hardwareMap.get(DcMotor.class, MecanumTeleOp.BR);
-        DcMotor[] motors = {frontLeft, frontRight, backLeft, backRight};
+    public void runOpMode() throws InterruptedException {
+        DcMotor[] motors = {
+                hardwareMap.get(DcMotor.class, MecanumTeleOp.FL),
+                hardwareMap.get(DcMotor.class, MecanumTeleOp.FR),
+                hardwareMap.get(DcMotor.class, MecanumTeleOp.BL),
+                hardwareMap.get(DcMotor.class, MecanumTeleOp.BR)
+        };
+
         for (DcMotor motor : motors) {
             motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+            motor.setPower(0.0);
         }
-        frontRight.setDirection(DcMotor.Direction.REVERSE);
-        backRight.setDirection(DcMotor.Direction.REVERSE);
+        motors[1].setDirection(DcMotor.Direction.REVERSE);
+        motors[3].setDirection(DcMotor.Direction.REVERSE);
 
-        DcMotorEx flywheel = hardwareMap.get(DcMotorEx.class, FLYWHEEL);
-        flywheel.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-        flywheel.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
-        flywheel.setPower(0.0);
+        telemetry.addLine("Red forward-only auto");
+        telemetry.addData("Power / duration", "%.2f / %.1f s",
+                DRIVE_POWER, DRIVE_DURATION_S);
+        telemetry.update();
 
-        Servo gate = hardwareMap.get(Servo.class, GATE);
-        gate.setPosition(GATE_CLOSED_POSITION);
+        try {
+            waitForStart();
+            if (!opModeIsActive()) return;
 
-        GoBildaPinpointDriver pinpoint = MecanumTeleOp.initPinpoint(hardwareMap);
-        pinpoint.resetPosAndIMU();
-        sleep(400);
-        RobotState.poseValid = false;
-
-        boolean blue = RobotState.blueAlliance;
-        while (opModeInInit()) {
-            if (gamepad1.x) blue = true;
-            if (gamepad1.b) blue = false;
-            telemetry.addLine("Hive Shot Auto - gamepad1 X=BLUE, B=RED");
-            telemetry.addData("Alliance", blue ? "BLUE" : "RED");
-            telemetry.addData("Start (in, deg)", "%.2f, %.2f, %.2f",
-                    START_X_IN, START_Y_IN, START_HEADING_DEG);
-            telemetry.addData("Target (in, deg)", "%.2f, %.2f, %.3f",
-                    TARGET_X_IN, TARGET_Y_IN, TARGET_HEADING_DEG);
-            telemetry.update();
-        }
-        if (isStopRequested()) return;
-
-        RobotState.blueAlliance = blue;
-        pinpoint.setPosition(new Pose2D(DistanceUnit.INCH, START_X_IN, START_Y_IN,
-                AngleUnit.DEGREES, START_HEADING_DEG));
-        pinpoint.update();
-        RobotState.poseValid = true;
-
-        boolean reachedTarget = driveToTarget(pinpoint, motors);
-        if (reachedTarget && opModeIsActive()) {
-            shootOne(flywheel, gate);
-        } else {
-            telemetry.addLine("Path did not reach target; skipping shot.");
-            telemetry.update();
-        }
-
-        stopMotors(motors);
-        flywheel.setVelocity(0.0);
-        flywheel.setPower(0.0);
-        gate.setPosition(GATE_CLOSED_POSITION);
-        while (opModeIsActive()) idle();
-    }
-
-    private boolean driveToTarget(GoBildaPinpointDriver pinpoint, DcMotor[] motors) {
-        ElapsedTime timer = new ElapsedTime();
-        double targetHeading = Math.toRadians(TARGET_HEADING_DEG);
-        double headingTolerance = Math.toRadians(HEADING_TOLERANCE_DEG);
-
-        while (opModeIsActive() && timer.seconds() < PATH_TIMEOUT_S) {
-            pinpoint.update();
-            Pose2D pose = pinpoint.getPosition();
-            double x = pose.getX(DistanceUnit.INCH);
-            double y = pose.getY(DistanceUnit.INCH);
-            double heading = pose.getHeading(AngleUnit.RADIANS);
-            double errorX = TARGET_X_IN - x;
-            double errorY = TARGET_Y_IN - y;
-            double distance = Math.hypot(errorX, errorY);
-            double headingError = HiveAim.headingError(targetHeading, heading);
-
-            if (distance <= POSITION_TOLERANCE_IN && Math.abs(headingError) <= headingTolerance) {
-                stopMotors(motors);
-                return true;
+            ElapsedTime timer = new ElapsedTime();
+            while (opModeIsActive() && timer.seconds() < DRIVE_DURATION_S) {
+                for (DcMotor motor : motors) motor.setPower(DRIVE_POWER);
+                telemetry.addData("Driving forward", "%.1f / %.1f s",
+                        timer.seconds(), DRIVE_DURATION_S);
+                telemetry.update();
+                idle();
             }
-
-            double fieldX = 0.0;
-            double fieldY = 0.0;
-            if (distance > POSITION_TOLERANCE_IN) {
-                double translationPower = Math.min(MAX_DRIVE_POWER, distance * DRIVE_KP);
-                translationPower = Math.max(MIN_DRIVE_POWER, translationPower);
-                fieldX = translationPower * errorX / distance;
-                fieldY = translationPower * errorY / distance;
-            }
-
-            double forward = fieldX * Math.cos(heading) + fieldY * Math.sin(heading);
-            double strafe = -fieldX * Math.sin(heading) + fieldY * Math.cos(heading);
-            double turn = clamp(-HEADING_KP * headingError, -MAX_TURN_POWER, MAX_TURN_POWER);
-            setDrivePowers(motors, forward, strafe, turn);
-
-            telemetry.addData("Path time", "%.1f / %.1f s", timer.seconds(), PATH_TIMEOUT_S);
-            telemetry.addData("Pose", "%.1f, %.1f, %.1f deg",
-                    x, y, Math.toDegrees(heading));
-            telemetry.addData("Remaining", "%.1f in", distance);
-            telemetry.addData("Heading error", "%.1f deg", Math.toDegrees(headingError));
-            telemetry.update();
-            idle();
+        } finally {
+            for (DcMotor motor : motors) motor.setPower(0.0);
         }
-
-        stopMotors(motors);
-        return false;
-    }
-
-    private void shootOne(DcMotorEx flywheel, Servo gate) {
-        flywheel.setVelocity(SHOOTER_RPM * TICKS_PER_REV / 60.0);
-        ElapsedTime timer = new ElapsedTime();
-        boolean atSpeed = false;
-
-        while (opModeIsActive() && timer.seconds() < SPINUP_TIMEOUT_S) {
-            double currentRPM = flywheel.getVelocity() * 60.0 / TICKS_PER_REV;
-            telemetry.addData("Shooter RPM", "%.0f / %.0f", currentRPM, SHOOTER_RPM);
-            telemetry.addLine("Spinning up");
-            telemetry.update();
-            if (Math.abs(currentRPM - SHOOTER_RPM) <= RPM_READY_TOLERANCE) {
-                atSpeed = true;
-                break;
-            }
-            idle();
-        }
-
-        if (!atSpeed || !opModeIsActive()) {
-            telemetry.addLine("Flywheel did not reach target RPM; skipping shot.");
-            telemetry.update();
-            return;
-        }
-
-        gate.setPosition(GATE_OPEN_POSITION);
-        sleep(200);
-        gate.setPosition(GATE_CLOSED_POSITION);
-    }
-
-    private static void setDrivePowers(DcMotor[] motors, double drive, double strafe, double turn) {
-        double fl = drive + strafe + turn;
-        double fr = drive - strafe - turn;
-        double bl = drive - strafe + turn;
-        double br = drive + strafe - turn;
-        double max = Math.max(1.0, Math.max(Math.max(Math.abs(fl), Math.abs(fr)),
-                Math.max(Math.abs(bl), Math.abs(br))));
-        motors[0].setPower(fl / max);
-        motors[1].setPower(fr / max);
-        motors[2].setPower(bl / max);
-        motors[3].setPower(br / max);
-    }
-
-    private static void stopMotors(DcMotor[] motors) {
-        for (DcMotor motor : motors) motor.setPower(0.0);
-    }
-
-    private static double clamp(double value, double min, double max) {
-        return Math.max(min, Math.min(max, value));
     }
 }
