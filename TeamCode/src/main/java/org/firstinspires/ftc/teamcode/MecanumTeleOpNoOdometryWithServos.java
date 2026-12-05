@@ -20,11 +20,8 @@ public class MecanumTeleOpNoOdometryWithServos extends LinearOpMode {
 
     private static final double TICKS_PER_REV = 28.0;
     private static final double RPM_READY_TOLERANCE = 50.0;
-    private static final double SHOOT_FEED_POWER = 0.2;
     private static final double GATE_CLOSED_POSITION = 0.0;
-    private static final double GATE_OPEN_POSITION = 0.5;
-    private static final double FLOWER_HOME_POSITION = 0.0;
-    private static final double FLOWER_DEPLOYED_POSITION = 0.5;
+    private static final double GATE_OPEN_POSITION = 100.0 / 180.0;
 
     @Override
     public void runOpMode() {
@@ -35,7 +32,7 @@ public class MecanumTeleOpNoOdometryWithServos extends LinearOpMode {
         DcMotor intake = hardwareMap.get(DcMotor.class, INTAKE);
         DcMotorEx flywheel = hardwareMap.get(DcMotorEx.class, FLYWHEEL);
         Servo gate = hardwareMap.get(Servo.class, GATE);
-        Servo flower = hardwareMap.get(Servo.class, FLOWER);
+        gate.setDirection(Servo.Direction.FORWARD);
 
         frontRight.setDirection(DcMotor.Direction.REVERSE);
         backRight.setDirection(DcMotor.Direction.REVERSE);
@@ -52,18 +49,15 @@ public class MecanumTeleOpNoOdometryWithServos extends LinearOpMode {
         flywheel.setPower(0.0);
 
         gate.setPosition(GATE_CLOSED_POSITION);
-        flower.setPosition(FLOWER_HOME_POSITION);
 
         double targetRPM = 3000.0;
         boolean flywheelOn = false;
         boolean gateOpen = false;
-        boolean flowerDeployed = false;
         boolean lastDpadUp = false;
         boolean lastDpadDown = false;
-        boolean lastDpadRight = false;
 
-        telemetry.addLine("Y=Flywheel ON; hold B=gate open and slow feed; A=full power");
-        telemetry.addLine("D-pad right=toggle flower; D-pad up/down=RPM");
+        telemetry.addLine("Y=Flywheel ON; hold B=gate open; A=full power");
+        telemetry.addLine("D-pad up/down=RPM");
         telemetry.update();
 
         waitForStart();
@@ -97,13 +91,6 @@ public class MecanumTeleOpNoOdometryWithServos extends LinearOpMode {
             lastDpadUp = gamepad1.dpad_up;
             lastDpadDown = gamepad1.dpad_down;
 
-            if (gamepad1.dpad_right && !lastDpadRight) {
-                flowerDeployed = !flowerDeployed;
-                flower.setPosition(flowerDeployed
-                        ? FLOWER_DEPLOYED_POSITION : FLOWER_HOME_POSITION);
-            }
-            lastDpadRight = gamepad1.dpad_right;
-
             if (gamepad1.a) {
                 flywheel.setPower(1.0);
             } else if (flywheelOn && targetRPM > 0.0) {
@@ -119,7 +106,6 @@ public class MecanumTeleOpNoOdometryWithServos extends LinearOpMode {
             if (gamepad1.right_trigger > 0.2) intakePower = -gamepad1.right_trigger;
             if (gamepad1.left_trigger > 0.2) intakePower = gamepad1.left_trigger;
             if (gamepad1.left_bumper) intakePower = 1.0;
-            if (gateOpen) intakePower = SHOOT_FEED_POWER;
             intake.setPower(intakePower);
 
             boolean flywheelActive = flywheelOn || gamepad1.a;
@@ -131,7 +117,6 @@ public class MecanumTeleOpNoOdometryWithServos extends LinearOpMode {
             telemetry.addData("Target / Current RPM", "%.0f / %.0f", targetRPM, currentRPM);
             telemetry.addData("Shooter ready", atSpeed ? "YES" : "no");
             telemetry.addData("Gate", gateOpen ? "OPEN" : "CLOSED");
-            telemetry.addData("Flower", flowerDeployed ? "DEPLOYED" : "HOME");
             telemetry.update();
         }
 
@@ -143,7 +128,6 @@ public class MecanumTeleOpNoOdometryWithServos extends LinearOpMode {
         flywheel.setVelocity(0.0);
         flywheel.setPower(0.0);
         gate.setPosition(GATE_CLOSED_POSITION);
-        flower.setPosition(FLOWER_HOME_POSITION);
     }
 
     private static double applyDeadband(double value) {
