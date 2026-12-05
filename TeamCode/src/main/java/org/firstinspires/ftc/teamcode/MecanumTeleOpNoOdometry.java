@@ -4,7 +4,6 @@ import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
-import com.qualcomm.robotcore.hardware.Servo;
 
 @TeleOp(name = "Mecanum TeleOp (No Odometry)")
 public class MecanumTeleOpNoOdometry extends LinearOpMode {
@@ -15,14 +14,9 @@ public class MecanumTeleOpNoOdometry extends LinearOpMode {
     private static final String BR = "Br";
     private static final String INTAKE = "intake";
     private static final String FLYWHEEL = "flywheel";
-    private static final String GATE_SERVO = "gate_servo";
 
     private static final double TICKS_PER_REV = 28.0;
     private static final double RPM_READY_TOLERANCE = 50.0;
-
-    // Gate positions (0.0 to 1.0) — adjust these to match your physical stop points
-    private static final double GATE_CLOSED = 0.0;
-    private static final double DEFAULT_GATE_OPEN = 0.35;
 
     @Override
     public void runOpMode() {
@@ -32,7 +26,6 @@ public class MecanumTeleOpNoOdometry extends LinearOpMode {
         DcMotor backRight = hardwareMap.get(DcMotor.class, BR);
         DcMotor intake = hardwareMap.get(DcMotor.class, INTAKE);
 
-        Servo gateServo = hardwareMap.get(Servo.class, GATE_SERVO);
         DcMotorEx flywheel = hardwareMap.get(DcMotorEx.class, FLYWHEEL);
 
         frontRight.setDirection(DcMotor.Direction.REVERSE);
@@ -48,19 +41,12 @@ public class MecanumTeleOpNoOdometry extends LinearOpMode {
         flywheel.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         flywheel.setPower(0.0);
 
-        // Start with the gate closed
-        gateServo.setPosition(GATE_CLOSED);
-
         double targetRPM = 3000.0;
-        double gateOpenPos = DEFAULT_GATE_OPEN;
         boolean flywheelOn = false;
         boolean lastDpadUp = false;
         boolean lastDpadDown = false;
-        boolean lastDpadLeft = false;
-        boolean lastDpadRight = false;
-        boolean lastY = false;
 
-        telemetry.addLine("Ready. Y=Flywheel ON, B=Flywheel OFF, LB/X=Open Gate.");
+        telemetry.addLine("Ready. Hold Y=Flywheel ON, release to stop; A=Flywheel full power.");
         telemetry.update();
 
         waitForStart();
@@ -84,14 +70,8 @@ public class MecanumTeleOpNoOdometry extends LinearOpMode {
             backLeft.setPower(bl / maxPower);
             backRight.setPower(br / maxPower);
 
-            // Flywheel controls (Y = ON, B = OFF)
-            if (gamepad1.y && !lastY) {
-                flywheelOn = true;
-            }
-            if (gamepad1.b) {
-                flywheelOn = false;
-            }
-            lastY = gamepad1.y;
+            // Hold Y to run the flywheel; releasing it stops the flywheel.
+            flywheelOn = gamepad1.y;
 
             // Adjust target RPM
             if (gamepad1.dpad_up && !lastDpadUp) targetRPM += 100.0;
@@ -101,17 +81,9 @@ public class MecanumTeleOpNoOdometry extends LinearOpMode {
             lastDpadUp = gamepad1.dpad_up;
             lastDpadDown = gamepad1.dpad_down;
 
-            // Fine-tune how high the gate lifts using D-Pad Left / Right
-            if (gamepad1.dpad_left && !lastDpadLeft) {
-                gateOpenPos = Math.max(0.0, gateOpenPos - 0.02);
-            }
-            if (gamepad1.dpad_right && !lastDpadRight) {
-                gateOpenPos = Math.min(1.0, gateOpenPos + 0.02);
-            }
-            lastDpadLeft = gamepad1.dpad_left;
-            lastDpadRight = gamepad1.dpad_right;
-
-            if (flywheelOn && targetRPM > 0.0) {
+            if (gamepad1.a) {
+                flywheel.setPower(1.0);
+            } else if (flywheelOn && targetRPM > 0.0) {
                 flywheel.setVelocity(targetRPM * TICKS_PER_REV / 60.0);
             } else {
                 flywheel.setVelocity(0.0);
@@ -128,16 +100,12 @@ public class MecanumTeleOpNoOdometry extends LinearOpMode {
 
             intake.setPower(intakePower);
 
-            // Gate control: Hold Left Bumper (or X) to lift gate open, release to close
-            boolean gateOpen = gamepad1.left_bumper || gamepad1.x;
-            gateServo.setPosition(gateOpen ? gateOpenPos : GATE_CLOSED);
+            boolean flywheelActive = flywheelOn || gamepad1.a;
+            boolean atSpeed = flywheelActive && targetRPM > 0.0
+                    && Math.abs(currentRPM - targetRPM) <= RPM_READY_TOLERANCE;
 
-            boolean atSpeed = flywheelOn && targetRPM > 0.0 && Math.abs(currentRPM - targetRPM) <= RPM_READY_TOLERANCE;
-
-            telemetry.addData("Gate", gateOpen ? "OPEN" : "CLOSED");
-            telemetry.addData("Gate Open Pos (D-Pad L/R)", "%.2f", gateOpenPos);
             telemetry.addData("Intake Power", "%.2f", intakePower);
-            telemetry.addData("Flywheel (Y=ON, B=OFF)", flywheelOn ? "ON" : "OFF");
+            telemetry.addData("Flywheel (Hold Y, A=FULL)", gamepad1.a ? "FULL POWER" : flywheelOn ? "ON" : "OFF");
             telemetry.addData("Target / Current RPM", "%.0f / %.0f", targetRPM, currentRPM);
             telemetry.addData("Shooter ready", atSpeed ? "YES" : "no");
             telemetry.update();
@@ -148,7 +116,6 @@ public class MecanumTeleOpNoOdometry extends LinearOpMode {
         backLeft.setPower(0.0);
         backRight.setPower(0.0);
         intake.setPower(0.0);
-        gateServo.setPosition(GATE_CLOSED);
         flywheel.setVelocity(0.0);
         flywheel.setPower(0.0);
     }
