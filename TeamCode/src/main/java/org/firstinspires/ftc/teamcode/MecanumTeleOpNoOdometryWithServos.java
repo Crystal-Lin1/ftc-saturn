@@ -42,6 +42,7 @@ public class MecanumTeleOpNoOdometryWithServos extends LinearOpMode {
 
         for (DcMotor motor : new DcMotor[]{frontLeft, frontRight, backLeft, backRight}) {
             motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+            motor.setPower(0.0);
         }
         intake.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
@@ -61,16 +62,16 @@ public class MecanumTeleOpNoOdometryWithServos extends LinearOpMode {
         boolean lastDpadDown = false;
         boolean lastDpadRight = false;
 
-        telemetry.addLine("Hold Y=Flywheel ON, gate open, slow feed; release to stop; A=full power");
+        telemetry.addLine("Y=Flywheel ON; hold B=gate open and slow feed; A=full power");
         telemetry.addLine("D-pad right=toggle flower; D-pad up/down=RPM");
         telemetry.update();
 
         waitForStart();
 
         while (opModeIsActive()) {
-            double drive = -gamepad1.left_stick_y;
-            double strafe = gamepad1.left_stick_x;
-            double turn = -gamepad1.right_stick_x;
+            double drive = applyDeadband(-gamepad1.left_stick_y);
+            double strafe = applyDeadband(gamepad1.left_stick_x);
+            double turn = applyDeadband(-gamepad1.right_stick_x);
 
             double fl = drive + strafe + turn;
             double fr = drive - strafe - turn;
@@ -86,7 +87,7 @@ public class MecanumTeleOpNoOdometryWithServos extends LinearOpMode {
 
             flywheelOn = gamepad1.y;
 
-            gateOpen = gamepad1.y;
+            gateOpen = gamepad1.b;
             gate.setPosition(gateOpen ? GATE_OPEN_POSITION : GATE_CLOSED_POSITION);
 
             if (gamepad1.dpad_up && !lastDpadUp) targetRPM += 100.0;
@@ -117,7 +118,7 @@ public class MecanumTeleOpNoOdometryWithServos extends LinearOpMode {
             double intakePower = 0.0;
             if (gamepad1.right_trigger > 0.2) intakePower = -gamepad1.right_trigger;
             if (gamepad1.left_trigger > 0.2) intakePower = gamepad1.left_trigger;
-            if (gamepad1.x) intakePower = 1.0;
+            if (gamepad1.left_bumper) intakePower = 1.0;
             if (gateOpen) intakePower = SHOOT_FEED_POWER;
             intake.setPower(intakePower);
 
@@ -143,5 +144,9 @@ public class MecanumTeleOpNoOdometryWithServos extends LinearOpMode {
         flywheel.setPower(0.0);
         gate.setPosition(GATE_CLOSED_POSITION);
         flower.setPosition(FLOWER_HOME_POSITION);
+    }
+
+    private static double applyDeadband(double value) {
+        return Math.abs(value) < 0.05 ? 0.0 : value;
     }
 }
