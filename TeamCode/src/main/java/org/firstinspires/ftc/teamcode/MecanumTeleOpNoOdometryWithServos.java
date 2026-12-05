@@ -32,7 +32,7 @@ public class MecanumTeleOpNoOdometryWithServos extends LinearOpMode {
         DcMotor intake = hardwareMap.get(DcMotor.class, INTAKE);
         DcMotorEx flywheel = hardwareMap.get(DcMotorEx.class, FLYWHEEL);
         Servo gate = hardwareMap.get(Servo.class, GATE);
-        gate.setDirection(Servo.Direction.FORWARD);
+        gate.setDirection(Servo.Direction.REVERSE);
 
         frontRight.setDirection(DcMotor.Direction.REVERSE);
         backRight.setDirection(DcMotor.Direction.REVERSE);
