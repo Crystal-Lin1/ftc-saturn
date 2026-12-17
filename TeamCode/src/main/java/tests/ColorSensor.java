@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode;
+package tests;
 
 import android.graphics.Color;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
