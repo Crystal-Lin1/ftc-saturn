@@ -1,4 +1,4 @@
-package org.firstinspires.ftc.teamcode;
+package tests;
 
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
@@ -15,9 +15,9 @@ public class IntakeTest extends LinearOpMode {
 
         while (opModeIsActive()) {
             if (gamepad1.a) {
-                intake.setPower(0.8);
+                intake.setPower(1);
             } else if (gamepad1.b) {
-                intake.setPower(-0.8);
+                intake.setPower(-1);
             } else {
                 intake.setPower(0);
             }
