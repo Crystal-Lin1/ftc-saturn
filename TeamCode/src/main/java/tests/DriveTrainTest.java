@@ -20,10 +20,10 @@ public class DriveTrainTest extends LinearOpMode {
         backLeft = hardwareMap.get(DcMotor.class, "Bl");
         backRight = hardwareMap.get(DcMotor.class, "Br");
 
-        frontLeft.setDirection(DcMotorSimple.Direction.FORWARD);
-        frontRight.setDirection(DcMotorSimple.Direction.REVERSE);
+        frontLeft.setDirection(DcMotorSimple.Direction.REVERSE);
+        frontRight.setDirection(DcMotorSimple.Direction.FORWARD);
         backLeft.setDirection(DcMotorSimple.Direction.FORWARD);
-        backRight.setDirection(DcMotorSimple.Direction.REVERSE);
+        backRight.setDirection(DcMotorSimple.Direction.FORWARD);
 
         for (DcMotor motor : new DcMotor[]{frontLeft, frontRight, backLeft, backRight}) {
             motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
@@ -39,7 +39,7 @@ public class DriveTrainTest extends LinearOpMode {
             double forward = -gamepad1.left_stick_y;
             double strafe = gamepad1.left_stick_x;
             double turn = gamepad1.right_stick_x;
-
+`x
             double frontLeftPower = forward + strafe + turn;
             double frontRightPower = forward - strafe - turn;
             double backLeftPower = forward - strafe + turn;
